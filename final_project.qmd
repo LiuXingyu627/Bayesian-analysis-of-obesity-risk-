@@ -1,0 +1,561 @@
+---
+title: "STATS551_Project_Code"
+format: pdf
+author: Xingyu Liu
+editor: visual
+---
+
+# **STATS 551 Final Project**
+
+Author: Xingyu Liu
+
+Dataset found in Kaggle: "Obesity or CVD risk (Classify/Regressor/Cluster)"
+
+<https://www.kaggle.com/datasets/aravindpcoder/obesity-or-cvd-risk-classifyregressorcluster>
+
+```{r setup, include=FALSE}
+knitr::opts_knit$set(root.dir = "/Users/tonia/Desktop/stats 551")
+```
+
+```{r}
+df <- read.csv("ObesityDataSet.csv")
+
+
+# Display the first few rows
+head(df)
+```
+
+Based on the output above, we have 2111 observations with 17 variables. From the information provided by Kaggle,
+
+Eating Habits Attributes:
+
+-   FAVC: Frequent consumption of high caloric food
+
+-   FCVC: Frequency of consumption of vegetables
+
+-   NCP: Number of main meals
+
+-   CAEC: Consumption of food between meals
+
+-   CH20: Consumption of water daily
+
+-   CALC: Consumption of alcohol
+
+Physical Condition Attributes:
+
+-   SCC: Calories consumption monitoring
+
+-   FAF: Physical activity frequency
+
+-   TUE: Time using technology devices
+
+-   MTRANS: Transportation used
+
+## 1.  Data Cleaning and Exploratory Data Analysis
+
+```{r}
+# Summary of the dataset structure
+str(df)
+
+# Check for missing values in each column
+colSums(is.na(df))
+```
+
+From the output above, we see that there are no NaN values for all the columns, and we also have the data types for each column. I think one of the challenging aspects is to clean and manipulate these categorical data, which can be useful for our future predictions.
+
+------------------------------------------------------------------------
+
+```{r include=FALSE}
+# Load required libraries
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+```
+
+```{r}
+# Group and summarize data for MTRANS
+MTRANS_summary <- df %>%
+  group_by(MTRANS, NObeyesdad) %>%
+  summarise(Count = n(), .groups = "drop")
+
+# Create the bar plot for MTRANS
+ggplot(MTRANS_summary, aes(x = MTRANS, y = Count, fill = NObeyesdad)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(
+    title = "Categorical Plot of MTRANS by Weight Categories",
+    x = "MTRANS (Mode of Transportation)",
+    y = "Count",
+    fill = "Weight Category"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    panel.grid.major.y = element_line(linetype = "dashed", color = "gray70")
+  )
+```
+
+### **Correlation Matrix** 
+
+Based on the heatmap, we can observe the correlations between the numerical variables. For example, taller individuals tend to weigh more. Additionally, taller individuals are more likely to have a higher frequency of physical activity. The scatterplot between height and weight is shown below.
+
+```{r}
+library(corrplot)
+# Select numerical columns from the dataframe
+numerical_df <- df[sapply(df, is.numeric)]
+
+# Compute the correlation matrix
+correlation_matrix <- cor(numerical_df, use = "complete.obs")
+
+# Plot the correlation heatmap
+corrplot(correlation_matrix,
+         col = colorRampPalette(c("blue", "white", "red"))(100),
+         addCoef.col = "black",                 # Display correlation coefficients
+         tl.col = "black",                      # Label color
+         tl.cex = 0.5,                            # Larger text labels
+         tl.srt = 45,                           # Rotate text labels
+         type = "upper",                        # Show upper triangle only
+         number.cex = 0.9,                      # Larger text size for coefficients
+         diag = FALSE,                          # Remove diagonal
+         cl.cex = 0.7,                        
+         mar = c(0, 0, 2, 0))                   # Adjust margins
+
+# Add a title
+title("Clearer Correlation Matrix of Numerical Columns", cex.main = 1.5)
+
+```
+
+```{r}
+# Create a scatter plot
+ggplot(df, aes(x = Height, y = Weight)) +
+  geom_point(col="lightblue") +  # Transparency for the points
+  labs(
+    title = "Scatter Plot of Height vs Weight",
+    x = "Height",
+    y = "Weight"
+  ) +
+  theme_minimal()  # Clean minimal theme
+```
+
+### **Analysis by Categories(Gender)**:
+
+We need to remove those categorical variables that we believe it's irrelevant to the obesity throught our EDA above to better simplify our analysis.
+
+```{r}
+library(dplyr)
+df <- read.csv("ObesityDataSet.csv")
+# Select relevant columns
+df <- select(df,-c("Height","Weight","MTRANS","Age"))
+
+# Rename columns
+df <- df %>%
+  rename(History = family_history_with_overweight, Obesity = NObeyesdad)
+
+# Encode History (family history) as binary (1 = yes, 0 = no)
+df <- df %>%
+  mutate(History = ifelse(tolower(History) == "yes", 1, 0))
+
+# Encode FAVC as binary (1 = yes, 0 = no)
+df <- df %>%
+  mutate(FAVC = ifelse(tolower(FAVC) == "yes", 1, 0))
+
+# Encode SCC as binary (1 = yes, 0 = no)
+df <- df %>%
+  mutate(SCC = ifelse(tolower(SCC) == "yes", 1, 0))
+
+# Encode smoke as binary (1 = yes, 0 = no)
+df <- df %>%
+  mutate(SMOKE = ifelse(tolower(SMOKE) == "yes", 1, 0))
+
+# Convert Obesity categories to binary (1 = Obese, 0 = Not-Obese)
+df <- df %>%
+  mutate(Obesity = ifelse(grepl("Obesity", Obesity, ignore.case = TRUE), 1, 0))
+
+head(df)
+```
+
+```{r}
+df$CAEC <- case_when(
+  df$CAEC == "no" ~ 0,
+  df$CAEC == "Sometimes" ~ 1,
+  df$CAEC == "Frequently" ~ 2,
+  df$CAEC == "Always" ~ 3,
+  TRUE ~ NA_real_  # Handles any unexpected values
+)
+df$CALC <- case_when(
+  df$CALC == "no" ~ 0,
+  df$CALC == "Sometimes" ~ 1,
+  df$CALC == "Frequently" ~ 2,
+  df$CALC == "Always" ~ 3,
+  TRUE ~ NA_real_  # Handles any unexpected values
+)
+
+
+head(df)
+```
+
+Both genders have a similar distribution of obese and non-obese individuals, with non-obese individuals being slightly more prevalent.
+
+```{r}
+# Group and summarize data
+gender_summary <- df %>%
+  group_by(Gender, Obesity) %>%
+  summarise(Count = n(), .groups = "drop")
+
+# Bar plot for Obesity by Gender
+ggplot(gender_summary, aes(x = Gender, y = Count, fill = as.factor(Obesity))) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(
+    title = "Distribution of Obesity by Gender",
+    x = "Gender",
+    y = "Count",
+    fill = "Obesity Status (0 = Non-Obese, 1 = Obese)"
+  ) +
+  theme_minimal() +
+  scale_fill_manual(values = c("0" = "skyblue", "1" = "salmon")) +
+  theme(axis.text.x = element_text(angle = 0, hjust = 0.5))
+```
+
+### **Analysis by Categories(Family history with overweight)**:
+
+Based on the analysis below, I can further demonstrate that whether a person has a family history of overweight is a key factor influencing their weight.
+
+```{r}
+family_history_summary <- df %>%
+  group_by(History, Obesity) %>%
+  summarise(Count = n(), .groups = "drop")
+
+ggplot(family_history_summary, aes(x = as.factor(History), y = Count, fill = as.factor(Obesity))) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(
+    title = "Obesity Distribution by Family History of Overweight",
+    x = "Family History of Overweight (1 = Yes, 0 = No)",
+    y = "Count",
+    fill = "Obesity Status (0 = Non-Obese, 1 = Obese)"
+  ) +
+  theme_minimal() +
+  scale_fill_manual(values = c("0" = "skyblue", "1" = "salmon")) +
+  theme(axis.text.x = element_text(angle = 0, hjust = 0.5))
+```
+
+### **Analysis by Categories(Smoke)**:
+
+Based on the analysis, I observe that individuals who do not smoke have a higher probability of being obese. The plot reveals an unexpectedly low count of smokers in the dataset. Specifically, out of the total sample, 2067 participants reporte
+
+d that they do not smoke, while only 44 reported that they do smoke. This significant disparity suggests a highly imbalanced representation of smoking status among participants.
+
+Given this imbalance, the 'SMOKE' column may not provide sufficient evidence to draw definitive conclusions about the relationship between smoking and obesity.
+
+```{r}
+smoke_summary <- df %>%
+  group_by(SMOKE, Obesity) %>%
+  summarise(Count = n(), .groups = "drop")
+ggplot(smoke_summary, aes(x = as.factor(SMOKE), y = Count, fill = as.factor(Obesity))) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(
+    title = "Obesity Distribution by Smoking Status",
+    x = "Smoking Status (1 = Yes, 0 = No)",
+    y = "Count",
+    fill = "Obesity Status (0 = Non-Obese, 1 = Obese)"
+  ) +
+  theme_minimal() +
+  scale_fill_manual(values = c("0" = "skyblue", "1" = "salmon")) +
+  theme(axis.text.x = element_text(angle = 0, hjust = 0.5))
+```
+
+### **Analysis by Categories(Alcohol consumption):**
+
+By looking at “Sometimes” category, the population with obesity has a higher count compared to the others.
+
+```{r}
+calc_summary <- df %>%
+  group_by(CALC, Obesity) %>%
+  summarise(Count = n(), .groups = "drop")
+ggplot(calc_summary, aes(x = as.factor(CALC), y = Count, fill = as.factor(Obesity))) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(
+    title = "Obesity Distribution by Alcohol Consumption",
+    x = "Alcohol(0 = No, 1 = Sometimes, 2 = Frequently, 3 = Always)",
+    y = "Count",
+    fill = "Obesity Status (0 = Non-Obese, 1 = Obese)"
+  ) +
+  theme_minimal() +
+  scale_fill_manual(values = c("0" = "skyblue", "1" = "salmon")) +
+  theme(axis.text.x = element_text(angle = 1, hjust = 0.5))
+```
+
+### **Analysis by Categories(Eating between meals):**
+
+The plot shows that eating "sometimes" between meals is strongly associated with obesity, especially in Obesity Type I, II, and III. The "frequently" and "always" groups have higher counts in Normal Weight and Insufficient Weight.
+
+```{r}
+caec_summary <- df %>%
+  group_by(CAEC, Obesity) %>%
+  summarise(Count = n(), .groups = "drop")
+ggplot(caec_summary, aes(x = as.factor(CAEC), y = Count, fill = as.factor(Obesity))) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(
+    title = "Obesity Distribution by Eating Between Meals",
+    x = "Frequency of Eating Between Meals (0 = No, 1 = Sometimes, 2 = Frequently, 3 = Always)",
+    y = "Count",
+    fill = "Obesity Status (0 = Non-Obese, 1 = Obese)"
+  ) +
+  theme_minimal() +
+  scale_fill_manual(values = c("0" = "skyblue", "1" = "salmon")) +
+  theme(axis.text.x = element_text(angle = 0, hjust = 0.5))
+
+```
+
+## 3. Model Set up
+
+```{r include=FALSE}
+library(bayesplot)
+library(rprojroot)
+library(rstan)
+library(rstanarm)
+```
+
+### 3.1
+
+**What is the probability of individuals with a family history of overweight developing obesity by gender?**
+
+Simple one-parameter model: Since we don't consider other factor, we can simply say that the outcome of the observations are exchangeable. We can choose a model for our data:
+
+$$
+y_1,...,y_N \sim \text{Bern}(\theta) \text{for }i = 1, 2, \ldots, N
+$$
+
+$y_i$ = whether the individual has obesity (0 = "no", 1 = "yes")
+
+$N$ = number of people who have family history of overweight in the data set (1726)
+
+$\theta$ = probability of having obesity
+
+Conjugate prior:
+
+$\theta$ is a probability that can take any value from 0 to 1. We can just use the the Beta distribution here for our Bernoulli model. We can simply write our prior: $$P(\theta) \sim \text{Beta}(a, b)$$
+
+We can directly use Stan. Since the people usually have obesity when they have family history of overweight, there is a prior information here. I would choose an informative prior here with Beta(3,2)
+
+#### Prior predictive check
+
+```{r}
+set.seed(551)
+
+n_samples <- 4000
+N <- sum(df$History)
+
+
+theta_prior <- rbeta(n_samples, 3, 2)
+
+
+# Simulate y_rep (number of obese individuals) for each theta
+y_prior_counts <- rbinom(n_samples, N, theta_prior)
+
+# Plot histogram of prior predictive data (number of obese individuals)
+ggplot() +
+  geom_histogram(aes(y_prior_counts), bins = 20, fill = "lightblue", color = "black") +
+  labs(
+    title = "Prior Predictive Check",
+    x = "Number of Obese Individuals (Simulated)",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+
+# Compute summary statistics for prior predictive data
+prior_mean <- mean(y_prior_counts)
+prior_ci <- quantile(y_prior_counts, probs = c(0.025, 0.975))
+
+cat("Prior Predictive Mean:", round(prior_mean, 1), "\n")
+cat("95% Prior Predictive Interval: [", prior_ci[1], ",", prior_ci[2], "]\n")
+```
+
+```{r}
+# Define the Stan model
+bern <- "
+data {
+    int<lower=0> N_male;                // Number of male observations
+    int<lower=0> N_female;              // Number of female observations
+    int<lower=0, upper=1> y_male[N_male];   // Binary outcomes for males
+    int<lower=0, upper=1> y_female[N_female]; // Binary outcomes for females
+    real<lower=0> alpha;                // Beta prior parameter
+    real<lower=0> beta;                 // Beta prior parameter
+}
+parameters {
+    real<lower=0, upper=1> theta_male;  // Probability for males
+    real<lower=0, upper=1> theta_female;// Probability for females
+}
+model {
+    theta_male ~ beta(alpha, beta);      // Prior for males
+    theta_female ~ beta(alpha, beta);    // Prior for females
+
+    y_male ~ bernoulli(theta_male);      // Likelihood for males
+    y_female ~ bernoulli(theta_female);  // Likelihood for females
+}
+"
+
+# Write the Stan model to a temporary file
+bern_file <- tempfile(fileext = ".stan")
+writeLines(bern, bern_file)
+```
+
+#### Build the model
+
+```{r}
+set.seed(551)
+
+df_male <- df %>% filter(History == 1, Gender == "Male")
+df_female <- df %>% filter(History == 1, Gender == "Female")
+
+# Define the data for Stan
+stan_data <- list(
+  N_male = nrow(df_male),
+  N_female = nrow(df_female),
+  y_male = df_male$Obesity,
+  y_female = df_female$Obesity,
+  alpha = 3,  # Beta(3,2) prior parameters
+  beta = 2
+)
+
+# Compile and fit the Stan model
+mod1_fit <- stan(file = bern_file, data = stan_data, iter = 2000, chains = 4, seed = 551)
+
+
+# Plot MCMC diagnostics
+traceplot(mod1_fit, pars = c("theta_male", "theta_female"))
+draws <- as.data.frame(mod1_fit)
+mcmc_hist(draws, pars = c("theta_male", "theta_female"))
+
+
+```
+
+#### Result
+
+```{r}
+#result
+print(mod1_fit, pars = c("theta_male", "theta_female"))
+```
+
+#### Posterior predictive check
+
+```{r warning=FALSE}
+# Observed data for males and females
+
+set.seed(551)
+n_samples <- 4000
+
+# Define observed data
+y_male <- df_male$Obesity                   # Binary outcomes for males
+N_male <- nrow(df_male)                     # Total number of males
+
+y_female <- df_female$Obesity               # Binary outcomes for females
+N_female <- nrow(df_female)                 # Total number of females
+
+# Extract posterior samples of theta
+theta_samples_male <- extract(mod1_fit)$theta_male
+theta_samples_female <- extract(mod1_fit)$theta_female
+
+# Simulate replicated outcomes y_rep for males
+y_tilde_male <- matrix(NA, nrow = n_samples, ncol = N_male)
+for (s in seq_len(n_samples)) {
+  y_tilde_male[s, ] <- rbinom(N_male, 1, prob = theta_samples_male[s])
+}
+
+# Simulate replicated outcomes y_rep for females
+y_tilde_female <- matrix(NA, nrow = n_samples, ncol = N_female)
+for (s in seq_len(n_samples)) {
+  y_tilde_female[s, ] <- rbinom(N_female, 1, prob = theta_samples_female[s])
+}
+
+
+# For males
+ppc_stat_grouped(
+  y = y_male,                   # Observed data
+  yrep = y_tilde_male,          # Simulated data
+  group = rep("Male", N_male)   # Grouping factor (all "Male")
+) + ggtitle("Posterior Predictive Check: Males")
+
+# For females
+ppc_stat_grouped(
+  y = y_female,                   # Observed data
+  yrep = y_tilde_female,          # Simulated data
+  group = rep("Female", N_female) # Grouping factor (all "Female")
+) + ggtitle("Posterior Predictive Check: Females")
+
+```
+
+### 3.2 
+
+What are some living habits, including physical and eating habits, and age, that have a significant impact on obesity development?
+
+#### Prior Predictive Check
+
+```{r}
+# Define parameters
+set.seed(551)
+n_prior_samples <- 4000  # Number of prior samples
+n_obs <- 1000            # Number of simulated individuals
+p <- 4                   # Number of predictors (example)
+
+# Simulate predictor variables (x_j) randomly for demonstration
+X <- matrix(rnorm(n_obs * p, mean = 0, sd = 1), ncol = p)
+colnames(X) <- paste0("x", 1:p)
+
+# Simulate prior samples for regression coefficients (beta_j) and intercept (beta_0)
+beta_prior <- matrix(rnorm(n_prior_samples * (p + 1), mean = 0, sd = 5), 
+                     ncol = p + 1)  # Includes intercept (beta_0)
+
+# Function to compute logit and simulate y under the prior
+simulate_y_under_prior <- function(beta, X) {
+  logits <- X %*% beta[-1] + beta[1]  # Compute logit: beta_0 + sum(beta_j * x_j)
+  theta <- 1 / (1 + exp(-logits))    # Convert logit to probability using sigmoid
+  rbinom(length(theta), size = 1, prob = theta)  # Simulate binary outcomes
+}
+
+# Simulate y_rep (replicated outcomes) under the prior
+y_prior_rep <- replicate(n_prior_samples, {
+  simulate_y_under_prior(beta = beta_prior[sample(1:n_prior_samples, 1), ], 
+                         X = X)
+})
+
+# Summarize simulated obesity counts
+simulated_counts <- colSums(y_prior_rep)
+
+# Plot prior predictive distribution of total obesity counts
+ggplot(data.frame(counts = simulated_counts), aes(x = counts)) +
+  geom_histogram(binwidth = 30, fill = "lightblue", color = "black") +
+  labs(
+    title = "Prior Predictive Check: Simulated Obesity Counts",
+    x = "Number of Obese Individuals (Simulated)",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+mod2_fit <- stan_glm(
+  Obesity ~ .-Gender - History,
+  data = df,
+  family = binomial(link = "logit"),  # Logistic regression
+  prior = normal(0, 2),               # Weakly informative priors for coefficients
+  prior_intercept = normal(0, 5),     # Prior for the intercept
+  iter = 4000,                        # Number of iterations
+  chains = 4,                         # Number of chains
+  seed = 551                          # For reproducibility
+)
+```
+
+```{r}
+print(mod2_fit)
+```
+
+```{r}
+plot(mod2_fit, pars = c("FAVC", "FCVC","NCP","CAEC","SMOKE","CH2O","SCC","FAF","TUE","CALC"))
+```
+
+```{r}
+pp_check(mod2_fit, nsamples = 500) + ggtitle("Posterior Predictive Check")
+```
+
+```{r}
+posterior_interval(mod2_fit, prob = 0.95)
+```
